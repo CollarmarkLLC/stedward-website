@@ -122,9 +122,19 @@ test("Atom feed publishes the newest twenty bulletins with canonical URLs", asyn
   assert.match(feed, /^<\?xml version="1\.0" encoding="utf-8"\?>/);
   assert.match(feed, /<feed xmlns="http:\/\/www\.w3\.org\/2005\/Atom"/);
   assert.match(feed, /<title>St\. Edward Parish Bulletins<\/title>/);
-  assert.match(feed, /https:\/\/saintedwardtallulah\.church\/posts\/2026-08-16\//);
-  assert.match(feed, /<title>Twentieth Sunday in Ordinary Time<\/title>/);
-  assert.equal((feed.match(/<entry>/g) || []).length, 20);
+  const expectedDates = (await readdir(join(projectRoot, "src/posts")))
+    .filter((name) => /^\d{4}-\d{2}-\d{2}\.md$/.test(name))
+    .sort().reverse().slice(0, 20).map((name) => name.slice(0, 10));
+  assert.equal(expectedDates.length, 20);
+  const entries = [...feed.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map((match) => match[1]);
+  assert.equal(entries.length, 20);
+  const dates = entries.map((entry) => {
+    assert.match(entry, /<title>[^<]+<\/title>/);
+    const id = entry.match(/<id>https:\/\/saintedwardtallulah\.church\/posts\/(\d{4}-\d{2}-\d{2})\/<\/id>/);
+    assert.ok(id, "feed entry must have a canonical bulletin URL");
+    return id[1];
+  });
+  assert.deepEqual(dates, expectedDates);
   assert.doesNotMatch(feed, /https:\/\/stedwardtallulah\.church/);
 
   const homepage = await readFile(join(outputRoot, "index.html"), "utf8");
